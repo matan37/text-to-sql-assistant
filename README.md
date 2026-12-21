@@ -104,7 +104,6 @@ sağlayıcı seçildiğinde sorular ve veritabanı şeması o sağlayıcıya gö
 | Model | Donanım | Doğruluk | İlk denemede doğru | Soru başına süre | Rapor |
 |---|---|---|---|---|---|
 | `qwen2.5-coder:7b` | Intel i5-11400H, yalnızca CPU | **44/50 (%88)** | 41/50 (%82) | 6,5 sn | [21.12.2026](eval/results/ollama-qwen2.5-coder-7b_20261221-115915.md) |
-| `qwen2.5-coder:1.5b` | - | ölçülmedi | ölçülmedi | ölçülmedi | - |
 
 | Zorluk | Doğruluk | | Dil | Doğruluk |
 |---|---|---|---|---|
