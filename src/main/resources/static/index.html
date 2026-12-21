@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Text-to-SQL</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Veritabanına sor</h1>
+    <p>Türkçe ya da İngilizce yazın. <span id="model"></span></p>
+  </header>
+
+  <form id="form">
+    <label for="question">Soru</label>
+    <div class="row">
+      <input id="question" maxlength="500" required autocomplete="off"
+             placeholder="Her şehirde kaç kullanıcı var?">
+      <button id="submit">Sor</button>
+    </div>
+    <div id="examples" class="examples"></div>
+  </form>
+
+  <p id="status" role="status"></p>
+
+  <section id="result" hidden>
+    <h2>SQL</h2>
+    <pre><code id="sql"></code></pre>
+    <details id="failures" hidden>
+      <summary></summary>
+      <ol></ol>
+    </details>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Sorgu sonucu">
+      <table id="table"></table>
+    </div>
+  </section>
+
+  <details class="schema">
+    <summary>Veritabanı şeması</summary>
+    <pre id="schema"></pre>
+  </details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

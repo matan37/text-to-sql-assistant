@@ -1,0 +1,69 @@
+# docker compose up  ->  http://localhost:8080
+# The first start downloads the model (about 4.7 GB for the default). Settings: see .env.example.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: app_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:-owner_pass}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # -h: the init phase only listens on the socket, so this waits for the real server.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U app_owner -d shop"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # NVIDIA GPU: uncomment to speed up generation a lot.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Downloads the configured model once, then exits.
+  model-pull:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${LLM_MODEL:-qwen2.5-coder:7b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/shop
+      DB_OWNER_USER: app_owner
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:-owner_pass}
+      DB_READONLY_USER: readonly_user
+      DB_READONLY_PASSWORD: ${DB_READONLY_PASSWORD:-readonly_pass}
+      LLM_PROVIDER: ollama
+      LLM_BASE_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5-coder:7b}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-180s}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      model-pull:
+        condition: service_completed_successfully
+
+volumes:
+  postgres_data:
+  ollama_data:

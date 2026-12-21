@@ -1,0 +1,9 @@
+spring:
+  main:
+    web-application-type: none
+
+eval:
+  questions-file: ${EVAL_QUESTIONS_FILE:eval/questions.json}
+  output-dir: ${EVAL_OUTPUT_DIR:eval/results}
+  # 0 = run every question
+  limit: ${EVAL_LIMIT:0}

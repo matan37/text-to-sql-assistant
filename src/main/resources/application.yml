@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: text2sql
+  # The application itself only ever connects as the read-only user.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/shop}
+    username: ${DB_READONLY_USER:readonly_user}
+    password: ${DB_READONLY_PASSWORD:readonly_pass}
+    hikari:
+      read-only: true
+      maximum-pool-size: 5
+  # Migrations (schema, seed data, read-only role) run as the owner user.
+  flyway:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/shop}
+    user: ${DB_OWNER_USER:app_owner}
+    password: ${DB_OWNER_PASSWORD:owner_pass}
+    placeholders:
+      readonly_user: ${DB_READONLY_USER:readonly_user}
+      readonly_password: ${DB_READONLY_PASSWORD:readonly_pass}
+
+llm:
+  # ollama | openai-compatible
+  provider: ${LLM_PROVIDER:ollama}
+  base-url: ${LLM_BASE_URL:http://localhost:11434}
+  model: ${LLM_MODEL:qwen2.5-coder:7b}
+  api-key: ${LLM_API_KEY:}
+  timeout: ${LLM_TIMEOUT:180s}
+  temperature: 0
+
+query:
+  max-rows: ${QUERY_MAX_ROWS:1000}
+  timeout-seconds: ${QUERY_TIMEOUT_SECONDS:5}
+  max-retries: ${QUERY_MAX_RETRIES:2}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
