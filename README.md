@@ -1,207 +1,213 @@
-# Text-to-SQL Asistanı
+[![CI](https://github.com/matan37/text-to-sql-assistant/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/matan37/text-to-sql-assistant/actions/workflows/ci.yml)
 
-Türkçe ya da İngilizce sorulan bir soruyu PostgreSQL sorgusuna çevirir, sorguyu güvenli biçimde
-çalıştırır ve sonucu tablo olarak gösterir. Dil modeli [Ollama](https://ollama.com) ile yerelde
-çalışır, veriler dışarı çıkmaz.
+# Text-to-SQL Assistant
+
+Ask a question about a database **in Turkish or English**. The assistant turns it into a PostgreSQL
+query, runs the query safely and shows the result as a table. The language model runs locally with
+[Ollama](https://ollama.com), so no data leaves your machine.
 
 **Java 21 · Spring Boot · PostgreSQL 16 · Ollama · Docker Compose**
 
-![Türkçe soru, üretilen SQL ve sonuç tablosu](docs/soru-cevap.png)
+The web interface is in Turkish. Here the question is "How many orders were cancelled?":
 
-Veri değiştirme istekleri reddedilir:
+![A Turkish question, the generated SQL and the result table](docs/soru-cevap.png)
 
-![Tüm kullanıcıları sil isteğine verilen ret mesajı](docs/ret-mesaji.png)
+Requests to change data are refused. Here the user asks to "delete all users", and the answer is
+"This assistant can only read data.":
 
-## Hızlı başlangıç
+![The refusal message for a request to delete all users](docs/ret-mesaji.png)
 
-Gereken tek şey Docker (Compose ile birlikte):
+## Quick start
+
+All you need is Docker with Compose:
 
 ```bash
 docker compose up
 ```
 
-Ardından <http://localhost:8080> adresini açın. İlk açılışta model indirilir (varsayılan model
-yaklaşık 4,7 GB), bu yüzden bağlantı hızına göre beklemek gerekir. Sonraki açılışlarda indirme olmaz.
+Then open <http://localhost:8080>. The first start downloads the model (about 4.7 GB for the
+default), which can take a while. Later starts skip the download.
 
-Örnek sorular: `Her kategoride kaç ürün var?`, `Which 5 users spent the most?`
+Example questions: `Her kategoride kaç ürün var?` (How many products are in each category?),
+`Which 5 users spent the most?`
 
-## Nasıl çalışır
+## How it works
 
 ```mermaid
 flowchart TD
-    Q[Soru] --> P[Prompt: şema + örnekler + soru]
+    Q[Question] --> P[Prompt: schema + examples + question]
     P --> L[LLM]
-    L --> V{SQL denetimi}
-    V -- geçerli SELECT --> E[LIMIT ekle, salt okunur çalıştır]
-    V -- güvenlik ihlali --> X[Ret: yalnızca veri okunabilir]
-    V -- sözdizimi hatası --> R{Deneme hakkı var mı?}
-    E -- hata --> R
-    E -- sonuç --> T[Tablo]
-    R -- evet, hatayı geri gönder --> L
-    R -- hayır --> F[Hata mesajı]
+    L --> V{SQL check}
+    V -- valid SELECT --> E[Add LIMIT, run read-only]
+    V -- security violation --> X[Refuse: read-only assistant]
+    V -- syntax error --> R{Retries left?}
+    E -- error --> R
+    E -- result --> T[Table]
+    R -- yes, send the error back --> L
+    R -- no --> F[Error message]
 ```
 
-- **Şema** elle yazılmaz: tablolar, yorumlar, yabancı anahtarlar ve az sayıda farklı değeri olan
-  metin kolonlarının değerleri (şehirler, sipariş durumları gibi) veritabanından okunur.
-- **Yeniden deneme:** Sorguda sözdizimi hatası varsa ya da PostgreSQL hata verirse, hata mesajı
-  modele geri gönderilir. En fazla 2 kez yeniden denenir. Hatalı denemeler arayüzde görülebilir.
-- **Ret:** Veri değiştirme isteklerinde yeniden deneme yapılmaz ve "Bu asistan yalnızca veri
-  okuyabilir." mesajı gösterilir. Yeniden denense model çalışan ama soruyla ilgisiz bir sorgu
-  üretebilir, bu da kullanıcıyı yanıltırdı. Ret iki yoldan gelir: SQL denetimi `DELETE`, `UPDATE`,
-  `DROP`, `INSERT` gibi sorguları yakalar; modele de bu isteklere SQL yerine `REFUSE_WRITE` yazması
-  söylenir. İkincisi modelin talimata uymasına bağlıdır, veriyi koruyan asıl engel ilkidir.
-- **Örnek veri:** Tamamen uydurma bir e-ticaret veritabanı: 500 kullanıcı, 10 kategori, 200 ürün,
-  5.000 sipariş ve bunların kalemleri.
+- **Schema:** Not written by hand. Tables, comments, foreign keys and the values of text columns with
+  few distinct values (such as cities and order statuses) are read from the database.
+- **Retry:** If the query has a syntax error or PostgreSQL reports an error, the message goes back to
+  the model, which gets up to 2 more attempts. Failed attempts are visible in the interface.
+- **Refusal:** Requests to change data are never retried. A retry could produce a query that runs
+  but has nothing to do with the request, which would mislead the user. A refusal is triggered in two
+  ways: the SQL check catches statements such as `DELETE`, `UPDATE`, `DROP` and `INSERT`, and the model
+  is told to answer such requests with `REFUSE_WRITE` instead of SQL. The second depends on the model
+  following instructions; the first is what actually protects the data.
+- **Sample data:** A fully synthetic e-commerce database with 500 users, 10 categories, 200 products,
+  5,000 orders and their line items. City, category and product names are in Turkish.
 
-## Güvenlik
+## Security
 
-Modelin ürettiği SQL'e güvenilmez. Birden çok katman vardır:
+SQL written by the model is not trusted. There are several layers:
 
-| Katman | Ne yapar |
+| Layer | What it does |
 |---|---|
-| `SqlValidator` | Tek bir `SELECT` dışındaki her şeyi, satır kilitlerini ve sistem tablolarını reddeder |
-| `LimitEnforcer` | `LIMIT` yoksa ekler, 1000'den büyükse düşürür |
-| `QueryExecutor` | Salt okunur transaction, 5 saniye zaman aşımı, her sorgudan sonra rollback |
-| Veritabanı rolü | Yalnızca beş tabloda `SELECT` yetkisi, kendi `statement_timeout` değeri |
+| `SqlValidator` | Rejects everything except a single `SELECT`, as well as row locks and system tables |
+| `LimitEnforcer` | Adds a `LIMIT` when there is none and lowers it when it is above 1000 |
+| `QueryExecutor` | Read-only transaction, 5-second timeout, rollback after every query |
+| Database role | `SELECT` on five tables only, with its own `statement_timeout` |
 
-`DatabaseSecurityTest`, doğrulamayı bilerek atlar ve veritabanı rolünün tek başına da yazmayı
-engellediğini sınar.
+`DatabaseSecurityTest` deliberately bypasses the validator to check that the database role blocks
+writes on its own.
 
-**Sınırlar:** Uygulamada kullanıcı girişi ve istek sınırlaması yoktur, bu yüzden port yalnızca
-`127.0.0.1` üzerinde açılır. `.env.example` içindeki parolalar demo içindir. Rol, beş tablodaki tüm
-verileri okuyabilir; gerçek veride kişisel bilgi içeren kolonları ayrıca kısıtlamak gerekir.
+**Limitations:** There is no login and no rate limiting, so the port is only opened on `127.0.0.1`.
+The passwords in `.env.example` are for the demo. The role can read all data in the five tables; with
+real data, access to columns with personal information should be restricted further.
 
-## Model seçimi
+## Choosing a model
 
-Model, `LLM_MODEL` ortam değişkeniyle değişir. `.env.example` dosyasını `.env` adıyla kopyalayıp
-düzenleyin ve yeniden `docker compose up` çalıştırın. Yeni model kendiliğinden indirilir.
+The model is set with the `LLM_MODEL` environment variable. Copy `.env.example` to `.env`, edit it and
+run `docker compose up` again. A new model is downloaded automatically.
 
-| | Küçük: `qwen2.5-coder:1.5b` | Büyük: `qwen2.5-coder:7b` (varsayılan) |
+| | Small: `qwen2.5-coder:1.5b` | Large: `qwen2.5-coder:7b` (default) |
 |---|---|---|
-| İndirme boyutu | yaklaşık 1 GB | yaklaşık 4,7 GB |
-| Bellek ihtiyacı (kabaca) | 2-3 GB | 6-8 GB |
-| Uygun olduğu durum | Ekran kartı olmayan ya da belleği az bilgisayar, hızlı deneme | Ekran kartı olan ya da 16 GB belleği olan bilgisayar |
-| Beklenti | Daha hızlı, `JOIN` ve alt sorgularda daha çok hata | Daha yavaş, karmaşık sorularda daha güvenilir |
+| Download size | about 1 GB | about 4.7 GB |
+| Memory needed (roughly) | 2-3 GB | 6-8 GB |
+| Good for | Machines without a GPU or with little memory, quick trials | Machines with a GPU or 16 GB of memory |
+| Expectation | Faster, more mistakes in joins and sub-queries | Slower, more reliable on complex questions |
 
-"Beklenti" satırı genel bir öngörüdür, bu projede ölçülmüş bir sonuç değildir. Kendi bilgisayarınızda
-karşılaştırmak için aşağıdaki değerlendirmeyi iki modelle de çalıştırın. NVIDIA ekran kartı
-kullanmak için `docker-compose.yml` içindeki ilgili bölümün yorumunu kaldırın.
+The "Expectation" row is a general assumption, not something measured in this project. To compare the
+models on your own machine, run the evaluation below with both. To use an NVIDIA GPU, uncomment the
+matching section in `docker-compose.yml`.
 
-### Sağlayıcı değiştirme
+### Switching the provider
 
-`LLM_PROVIDER=openai-compatible` ile OpenAI, LM Studio, vLLM gibi OpenAI API'sini konuşan her sunucu
-kullanılabilir. Compose dosyası Ollama'ya göre ayarlıdır; bu seçenek uygulamayı doğrudan
-çalıştırırken geçerlidir (bkz. [Geliştirme](#geliştirme)). Gereken ortam değişkenleri:
+`LLM_PROVIDER=openai-compatible` works with any server that speaks the OpenAI API, such as OpenAI,
+LM Studio or vLLM. The Compose file is set up for Ollama, so this option applies when you run the
+application directly (see [Development](#development)). It needs these environment variables:
 
 ```bash
 LLM_PROVIDER=openai-compatible
 LLM_BASE_URL=http://localhost:1234/v1
-LLM_MODEL=model-adi
-LLM_API_KEY=anahtar
+LLM_MODEL=model-name
+LLM_API_KEY=your-key
 ```
 
-Başka bir API için `LlmClient` arayüzünü uygulayan tek bir sınıf eklemek yeterlidir. Dış bir
-sağlayıcı seçildiğinde sorular ve veritabanı şeması o sağlayıcıya gönderilir.
+Supporting another API takes one class that implements the `LlmClient` interface. With an external
+provider, questions and the database schema are sent to that provider.
 
-## Doğruluk
+## Accuracy
 
-`qwen2.5-coder:7b`, 50 sorunun **44'ünü doğru cevapladı (%88)**.
+`qwen2.5-coder:7b` answered **44 of 50 questions correctly (88%)**.
 
-| Model | Donanım | Doğruluk | İlk denemede doğru | Soru başına süre | Rapor |
+| Model | Hardware | Accuracy | Correct on first attempt | Time per question | Report |
 |---|---|---|---|---|---|
-| `qwen2.5-coder:7b` | Intel i5-11400H, yalnızca CPU | **44/50 (%88)** | 41/50 (%82) | 6,5 sn | [21.12.2026](eval/results/ollama-qwen2.5-coder-7b_20261221-115915.md) |
+| `qwen2.5-coder:7b` | Intel i5-11400H, CPU only | **44/50 (88%)** | 41/50 (82%) | 6.5 s | [2026-12-21](eval/results/ollama-qwen2.5-coder-7b_20261221-115915.md) |
 
-| Zorluk | Doğruluk | | Dil | Doğruluk |
+| Difficulty | Accuracy | | Language | Accuracy |
 |---|---|---|---|---|
-| Kolay | 16/16 (%100) | | Türkçe | 22/25 (%88) |
-| Orta | 19/20 (%95) | | İngilizce | 22/25 (%88) |
-| Zor | 9/14 (%64) | | | |
+| Easy | 16/16 (100%) | | Turkish | 22/25 (88%) |
+| Medium | 19/20 (95%) | | English | 22/25 (88%) |
+| Hard | 9/14 (64%) | | | |
 
-**Yeniden denemenin katkısı:** Üç soruda ilk sorgu hata verdi ama hata mesajı modele geri gönderilince
-doğru cevap geldi. Yeniden deneme böylece sonucu 41'den 44'e (%82'den %88'e) çıkardı.
+**What retries add:** For three questions the first query failed, and the model got it right after
+seeing the error message. Retries raised the result from 41 to 44 (82% to 88%).
 
-Sonuç tek bir tam çalıştırmadan alındı. 50 soru küçük bir örneklem: %95 güven aralığı yaklaşık
-%76-%94. Yanlış cevapların tamamı bağlantısı verilen raporda duruyor.
+The result comes from a single full run. 50 questions is a small sample: the 95% confidence interval
+is roughly 76%-94%. Every wrong answer is listed in the linked report.
 
-### Hata analizi
+### Error analysis
 
-Altı yanlış cevabın hepsi hatasız çalışan ama yanlış sonuç veren sorgular. PostgreSQL hata vermediği
-için yeniden deneme bunları yakalayamaz; kullanıcı da yanlış olduğunu arayüzden anlayamaz. Beşi zor,
-biri (#28) orta düzeyde.
+All six wrong answers are queries that run without an error but return the wrong result. Since
+PostgreSQL reports no error, retries cannot catch them, and the user cannot tell from the interface
+that the answer is wrong. Five are hard questions and one (#28) is medium.
 
-**1. Yanlış düzeyde gruplama (#28, #42, #43).** Soru iki adımlı bir hesap istiyor, model ara adımı
-atlıyor ya da yanlış şeye göre grupluyor.
+**1. Grouping at the wrong level (#28, #42, #43).** The question needs a two-step calculation; the
+model skips the intermediate step or groups by the wrong thing.
 
-| Soru | Beklenen | Modelin yaptığı |
+| Question | Expected | What the model did |
 |---|---|---|
-| #28 Sipariş başına ortalama ürün adedi | Önce her siparişin adetlerini topla, sonra ortalamasını al | `AVG(quantity)`: sipariş başına değil, kalem başına ortalama |
-| #42 Şehre göre kullanıcı başına ortalama harcama | Önce her kullanıcının harcamasını topla, sonra şehir ortalamasını al | `AVG(o.total_amount)`: kullanıcı başına değil, sipariş başına ortalama. Soru iki adımı açıkça tarif ettiği hâlde |
-| #43 En az 8 kategoriden alışveriş yapan kullanıcı sayısı | Kullanıcıya göre grupla, sonra kullanıcıları say | `GROUP BY orders.id`: siparişe göre gruplama. Bu veride bir siparişte en çok 4 kalem olduğundan sonuç boş |
+| #28 Average number of units per order | Sum the quantities of each order, then average the sums | `AVG(quantity)`: the average per line item, not per order |
+| #42 Average spending per user, by city | Sum each user's orders, then average the sums per city | `AVG(o.total_amount)`: the average per order, not per user, although the question spells out both steps |
+| #43 Number of users who bought from at least 8 categories | Group by user, then count the users | `GROUP BY orders.id`: grouped by order. An order has at most 4 line items in this data, so the result is empty |
 
-**2. Ters yön (#47, #50).** Sorgunun yapısı doğru, mantığın yönü ters.
+**2. Reversed direction (#47, #50).** The structure of the query is right, but the logic is backwards.
 
-| Soru | Beklenen | Modelin yaptığı |
+| Question | Expected | What the model did |
 |---|---|---|
-| #47 İlk çeyrekte sipariş verip ikincide vermeyenler | İlk çeyrek `EXISTS`, ikinci çeyrek `NOT EXISTS` | İkisini yer değiştirmiş: ilk çeyrekte vermeyip ikincide verenleri sayıyor |
-| #50 Sipariş sayısının önceki aya göre değişimi | Bu ay − önceki ay | Önceki ay − bu ay: artışlar azalış, azalışlar artış görünüyor |
+| #47 Users who ordered in the first quarter but not in the second | `EXISTS` for the first quarter, `NOT EXISTS` for the second | Swapped them: counts users who ordered in the second quarter but not in the first |
+| #50 Change in order count from the previous month | This month − previous month | Previous month − this month, so increases show up as decreases and vice versa |
 
-**3. Atlanan koşul (#39).** Teslim edilen siparişlerin aylık tutarı sorulmuş. Modelin sorgusunda
-`status = 'delivered'` koşulu yok, bu yüzden iptal ve iadeler dahil bütün siparişleri topluyor. Ayrıca
-istenmeyen bir yıl kolonu eklemiş. Yani bu hata yalnızca ölçütün katılığından kaynaklanmıyor: fazla
-kolon olmasaydı da tutarlar yanlış olurdu.
+**3. Missing condition (#39).** The question asks for the monthly total of delivered orders. The
+model's query has no `status = 'delivered'` condition, so it adds up all orders, including cancelled
+and returned ones. It also returns a year column nobody asked for. The strict metric is therefore not
+the only reason this answer counts as wrong: the totals would be wrong without the extra column too.
 
-Türkçe ve İngilizcede hata sayısı eşit (3'er). Hatalar dilden çok, sorunun gerektirdiği mantık
-adımlarıyla ilgili görünüyor; ancak altı örnek bunu kesinleştirmek için az.
+Turkish and English have the same number of mistakes (3 each). The mistakes seem to depend on the
+logical steps a question needs rather than on its language, but six examples are too few to be sure.
 
-### Ölçmek için
+### Running the evaluation
 
 ```bash
 ./scripts/eval.sh                                # Linux / macOS
 .\scripts\eval.ps1                               # Windows
-./scripts/eval.sh --eval.limit=10                # yalnızca ilk 10 soru
-LLM_MODEL=qwen2.5-coder:1.5b ./scripts/eval.sh   # başka bir model
+./scripts/eval.sh --eval.limit=10                # first 10 questions only
+LLM_MODEL=qwen2.5-coder:1.5b ./scripts/eval.sh   # another model
 ```
 
-### Nasıl ölçülüyor
+### How accuracy is measured
 
-[`eval/questions.json`](eval/questions.json) 50 soru içerir: 25 Türkçe, 25 İngilizce; 16 kolay,
-20 orta, 14 zor. Her sorunun önceden yazılmış bir referans sorgusu vardır. SQL metinleri değil,
-sorguların **sonuçları** karşılaştırılır:
+[`eval/questions.json`](eval/questions.json) has 50 questions: 25 in Turkish and 25 in English; 16
+easy, 20 medium and 14 hard. Each has a reference query written in advance. The evaluation compares
+the **results** of the queries, not their SQL text:
 
-- Kolon adları ve kolon sırası önemsizdir.
-- Satır sırası önemsizdir. Referans sorguda `ORDER BY` varsa satır sırası da aynı olmalıdır.
-- Sayılar iki ondalığa yuvarlanarak karşılaştırılır.
-- Eksik ya da fazladan kolon veya satır yanlış sayılır.
-- Modelin cevap vermediği sorular yanlış sayılır ve raporda ayrıca gösterilir.
+- Column names and column order do not matter.
+- Row order does not matter, unless the reference query has an `ORDER BY`.
+- Numbers are rounded to two decimals before they are compared.
+- Missing or extra columns or rows count as wrong.
+- Questions the model does not answer count as wrong and are listed separately in the report.
 
-### Sonuçları okurken
+### Reading the results
 
-- Ölçüt katıdır: doğru cevabın yanında istenmeyen bir kolon da döndüren sorgu yanlış sayılır.
-- Tersi de mümkündür: yanlış bir sorgu bu veride tesadüfen doğru sonucu verebilir.
-- Sorular, prompt ve veritabanı aynı proje için birlikte hazırlandı; veritabanı da küçük ve düzenli.
-  Buradaki bir oran, gerçek bir şirket veritabanındaki başarıyı göstermez.
+- The metric is strict: a query that returns the right answer plus an extra column counts as wrong.
+- The opposite can happen too: a wrong query may return the right result on this data by chance.
+- The questions, the prompt and the database were made together for this project, and the database is
+  small and tidy. The score does not predict performance on a real company database.
 
-## Geliştirme
+## Development
 
-Java 21 ve Maven gerekir. Testler gömülü bir PostgreSQL başlatır, Docker ya da model gerektirmez:
+You need Java 21 and Maven. The tests start an embedded PostgreSQL and need neither Docker nor a model:
 
 ```bash
 mvn verify
 ```
 
-Uygulamayı Docker olmadan çalıştırmak için `shop` adlı bir PostgreSQL 16 veritabanı, rol
-oluşturabilen bir `app_owner` kullanıcısı ve çalışan bir Ollama gerekir. Bağlantı ayarları
-[`application.yml`](src/main/resources/application.yml) içindeki ortam değişkenleriyle değişir:
+To run the application without Docker, you need a PostgreSQL 16 database named `shop`, an `app_owner`
+user that can create roles, and a running Ollama. The connection settings are environment variables,
+listed in [`application.yml`](src/main/resources/application.yml):
 
 ```bash
 mvn spring-boot:run
 ```
 
-| Paket | İçerik |
+| Package | Contents |
 |---|---|
-| `llm` | `LlmClient` arayüzü, Ollama ve OpenAI uyumlu istemciler |
-| `schema` | Şemayı veritabanından okuyup prompt için özetler |
-| `sql` | SQL ayıklama, doğrulama, `LIMIT`, çalıştırma |
-| `ask` | Prompt ve yeniden deneme döngüsü |
+| `llm` | `LlmClient` interface, Ollama and OpenAI-compatible clients |
+| `schema` | Reads the schema from the database and summarises it for the prompt |
+| `sql` | SQL extraction, validation, `LIMIT`, execution |
+| `ask` | Prompt and retry loop |
 | `api` | `POST /api/ask`, `GET /api/schema` |
-| `eval` | Değerlendirme, sonuç karşılaştırma, rapor |
+| `eval` | Evaluation, result comparison, report |
