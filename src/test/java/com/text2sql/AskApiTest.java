@@ -10,6 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -69,7 +71,7 @@ class AskApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.refused").value(true))
-                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."))
+                .andExpect(jsonPath("$.error").value("This assistant can only read data."))
                 .andExpect(jsonPath("$.attempts", hasSize(1)))
                 .andExpect(jsonPath("$.rows", hasSize(0)));
         assertThat(llm.calls).hasSize(1);
@@ -87,7 +89,7 @@ class AskApiTest extends IntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.refused").value(true))
-                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."))
+                .andExpect(jsonPath("$.error").value("This assistant can only read data."))
                 .andExpect(jsonPath("$.attempts", hasSize(1)))
                 .andExpect(jsonPath("$.rows", hasSize(0)));
         assertThat(llm.calls).hasSize(1);
@@ -120,7 +122,7 @@ class AskApiTest extends IntegrationTest {
         llm.script("SELECT nextval('users_id_seq')", "SELECT COUNT(*) FROM users");
         ask("Sıradaki kullanıcı numarasını al")
                 .andExpect(jsonPath("$.refused").value(true))
-                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."));
+                .andExpect(jsonPath("$.error").value("This assistant can only read data."));
         assertThat(llm.calls).hasSize(1);
     }
 
@@ -176,6 +178,19 @@ class AskApiTest extends IntegrationTest {
     void servesTheWebPage() throws Exception {
         mvc.perform(get("/index.html")).andExpect(status().isOk())
                 .andExpect(content().string(containsString("app.js")));
+    }
+
+    /** English interface with one Turkish example, which shows that both languages work. */
+    @Test
+    void interfaceIsEnglishExceptForOneExampleQuestion() throws Exception {
+        assertThat(turkishLines("/index.html")).isEmpty();
+        assertThat(turkishLines("/app.js")).singleElement().asString().contains("Her kategoride kaç ürün var?");
+    }
+
+    private List<String> turkishLines(String path) throws Exception {
+        String text = mvc.perform(get(path)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return text.lines().filter(line -> line.matches(".*[çğıöşüÇĞİÖŞÜ].*")).toList();
     }
 
     private ResultActions ask(String question) throws Exception {

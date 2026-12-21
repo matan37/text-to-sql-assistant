@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,16 +10,16 @@
 <body>
 <main>
   <header>
-    <h1>Veritabanına sor</h1>
-    <p>Türkçe ya da İngilizce yazın. <span id="model"></span></p>
+    <h1>Ask the database</h1>
+    <p>Ask in English or Turkish. <span id="model"></span></p>
   </header>
 
   <form id="form">
-    <label for="question">Soru</label>
+    <label for="question">Question</label>
     <div class="row">
       <input id="question" maxlength="500" required autocomplete="off"
-             placeholder="Her şehirde kaç kullanıcı var?">
-      <button id="submit">Sor</button>
+             placeholder="How many users are in each city?">
+      <button id="submit">Ask</button>
     </div>
     <div id="examples" class="examples"></div>
   </form>
@@ -33,13 +33,13 @@
       <summary></summary>
       <ol></ol>
     </details>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Sorgu sonucu">
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Query result">
       <table id="table"></table>
     </div>
   </section>
 
   <details class="schema">
-    <summary>Veritabanı şeması</summary>
+    <summary>Database schema</summary>
     <pre id="schema"></pre>
   </details>
 </main>

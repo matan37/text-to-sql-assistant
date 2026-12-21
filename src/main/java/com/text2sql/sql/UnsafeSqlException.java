@@ -6,8 +6,8 @@ package com.text2sql.sql;
  */
 public class UnsafeSqlException extends SqlRejectedException {
 
-    public static final String READ_ONLY = "Bu asistan yalnızca veri okuyabilir.";
-    public static final String NO_SYSTEM_ACCESS = "Bu asistan sistem tablolarına ve işlevlerine erişemez.";
+    public static final String READ_ONLY = "This assistant can only read data.";
+    public static final String NO_SYSTEM_ACCESS = "This assistant cannot access system tables or functions.";
 
     private final String userMessage;
 

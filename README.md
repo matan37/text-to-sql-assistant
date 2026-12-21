@@ -8,7 +8,8 @@ query, runs the query safely and shows the result as a table. The language model
 
 **Java 21 · Spring Boot · PostgreSQL 16 · Ollama · Docker Compose**
 
-The web interface is in Turkish. Here the question is "How many orders were cancelled?":
+The screenshots show an earlier version with a Turkish interface; it is now in English. Here the
+question is "How many orders were cancelled?":
 
 ![A Turkish question, the generated SQL and the result table](docs/soru-cevap.png)
 

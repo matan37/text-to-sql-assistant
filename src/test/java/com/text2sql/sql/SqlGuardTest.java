@@ -59,10 +59,10 @@ class SqlGuardTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "SELECT 1; DROP TABLE users              | Bu asistan yalnızca veri okuyabilir.",
-            "SELECT * FROM users FOR UPDATE          | Bu asistan yalnızca veri okuyabilir.",
-            "SET statement_timeout = 0               | Bu asistan yalnızca veri okuyabilir.",
-            "SELECT * FROM information_schema.tables | Bu asistan sistem tablolarına ve işlevlerine erişemez."})
+            "SELECT 1; DROP TABLE users              | This assistant can only read data.",
+            "SELECT * FROM users FOR UPDATE          | This assistant can only read data.",
+            "SET statement_timeout = 0               | This assistant can only read data.",
+            "SELECT * FROM information_schema.tables | This assistant cannot access system tables or functions."})
     void securityViolationsCarryAMessageForTheUser(String sql, String message) {
         assertThatThrownBy(() -> validator.validate(sql))
                 .isInstanceOfSatisfying(UnsafeSqlException.class,

@@ -3,7 +3,7 @@ const $ = (id) => document.getElementById(id);
 const examples = [
   'Her kategoride kaç ürün var?',
   'Which 5 users spent the most?',
-  'Aylara göre sipariş sayısını göster',
+  'Show the number of orders per month',
 ];
 
 function element(tag, text, className) {
@@ -28,7 +28,7 @@ function renderTable(columns, rows) {
     const tr = element('tr');
     row.forEach((value) => {
       if (value === null) tr.append(element('td', 'NULL', 'null'));
-      else if (typeof value === 'number') tr.append(element('td', value.toLocaleString('tr-TR'), 'number'));
+      else if (typeof value === 'number') tr.append(element('td', value.toLocaleString('en-US'), 'number'));
       else tr.append(element('td', String(value)));
     });
     tbody.append(tr);
@@ -45,7 +45,7 @@ function renderResult(data) {
 
   const failed = data.attempts.filter((attempt) => attempt.error);
   $('failures').hidden = failed.length === 0;
-  $('failures').querySelector('summary').textContent = `Hatalı denemeler (${failed.length})`;
+  $('failures').querySelector('summary').textContent = `Failed attempts (${failed.length})`;
   $('failures').querySelector('ol').replaceChildren(...failed.map((attempt) => {
     const item = element('li');
     item.append(element('pre', attempt.sql), element('p', attempt.error, 'error'));
@@ -57,10 +57,11 @@ function renderResult(data) {
 
   const seconds = (data.durationMs / 1000).toFixed(1);
   if (data.success) {
-    const more = data.truncated ? ' (satır sınırına ulaşıldı)' : '';
-    setStatus(`${data.rows.length} satır${more}, ${data.attempts.length}. denemede, ${seconds} sn`);
+    const more = data.truncated ? ' (row limit reached)' : '';
+    const unit = data.rows.length === 1 ? 'row' : 'rows';
+    setStatus(`${data.rows.length} ${unit}${more}, attempt ${data.attempts.length}, ${seconds} s`);
   } else {
-    setStatus(`Çalışan bir sorgu üretilemedi (${data.attempts.length} deneme): ${data.error}`, 'error');
+    setStatus(`Could not produce a working query (${data.attempts.length} attempts): ${data.error}`, 'error');
   }
 }
 
@@ -72,7 +73,7 @@ function setStatus(text, className = '') {
 async function ask(question) {
   $('submit').disabled = true;
   $('result').hidden = true;
-  setStatus('Sorgu hazırlanıyor… Yerel modelde bu biraz sürebilir.');
+  setStatus('Writing the query… This can take a while on a local model.');
   try {
     const response = await fetch('/api/ask', {
       method: 'POST',
@@ -81,9 +82,9 @@ async function ask(question) {
     });
     const data = await response.json();
     if (response.ok) renderResult(data);
-    else setStatus(data.error || 'Beklenmeyen bir hata oluştu.', 'error');
+    else setStatus(data.error || 'Something went wrong.', 'error');
   } catch {
-    setStatus('Sunucuya ulaşılamadı.', 'error');
+    setStatus('Could not reach the server.', 'error');
   } finally {
     $('submit').disabled = false;
   }
@@ -111,4 +112,4 @@ fetch('/api/schema')
     $('schema').textContent = data.schema;
     $('model').textContent = `Model: ${data.model}`;
   })
-  .catch(() => { $('schema').textContent = 'Şema yüklenemedi.'; });
+  .catch(() => { $('schema').textContent = 'Could not load the schema.'; });
