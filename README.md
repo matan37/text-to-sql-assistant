@@ -99,16 +99,54 @@ sağlayıcı seçildiğinde sorular ve veritabanı şeması o sağlayıcıya gö
 
 ## Doğruluk
 
-> **Henüz ölçülmedi.** Değerlendirme aracı hazır ve testleri geçiyor, ancak 50 soru gerçek bir
-> modelle henüz çalıştırılmadı. Bu yüzden burada bir oran verilmiyor.
+`qwen2.5-coder:7b`, 50 sorunun **44'ünü doğru cevapladı (%88)**.
 
 | Model | Donanım | Doğruluk | İlk denemede doğru | Soru başına süre | Rapor |
 |---|---|---|---|---|---|
+| `qwen2.5-coder:7b` | Intel i5-11400H, yalnızca CPU | **44/50 (%88)** | 41/50 (%82) | 6,5 sn | [21.12.2026](eval/results/ollama-qwen2.5-coder-7b_20261221-115915.md) |
 | `qwen2.5-coder:1.5b` | - | ölçülmedi | ölçülmedi | ölçülmedi | - |
-| `qwen2.5-coder:7b` | - | ölçülmedi | ölçülmedi | ölçülmedi | - |
 
-Tablo doldurulurken: sonuçlar tek bir tam çalıştırmadan (50 soru) alınır, en iyi çalıştırma seçilmez
-ve yanlış cevapları da içeren rapor `eval/results` altında depoya eklenir.
+| Zorluk | Doğruluk | | Dil | Doğruluk |
+|---|---|---|---|---|
+| Kolay | 16/16 (%100) | | Türkçe | 22/25 (%88) |
+| Orta | 19/20 (%95) | | İngilizce | 22/25 (%88) |
+| Zor | 9/14 (%64) | | | |
+
+**Yeniden denemenin katkısı:** Üç soruda ilk sorgu hata verdi ama hata mesajı modele geri gönderilince
+doğru cevap geldi. Yeniden deneme böylece sonucu 41'den 44'e (%82'den %88'e) çıkardı.
+
+Sonuç tek bir tam çalıştırmadan alındı. 50 soru küçük bir örneklem: %95 güven aralığı yaklaşık
+%76-%94. Yanlış cevapların tamamı bağlantısı verilen raporda duruyor.
+
+### Hata analizi
+
+Altı yanlış cevabın hepsi hatasız çalışan ama yanlış sonuç veren sorgular. PostgreSQL hata vermediği
+için yeniden deneme bunları yakalayamaz; kullanıcı da yanlış olduğunu arayüzden anlayamaz. Beşi zor,
+biri (#28) orta düzeyde.
+
+**1. Yanlış düzeyde gruplama (#28, #42, #43).** Soru iki adımlı bir hesap istiyor, model ara adımı
+atlıyor ya da yanlış şeye göre grupluyor.
+
+| Soru | Beklenen | Modelin yaptığı |
+|---|---|---|
+| #28 Sipariş başına ortalama ürün adedi | Önce her siparişin adetlerini topla, sonra ortalamasını al | `AVG(quantity)`: sipariş başına değil, kalem başına ortalama |
+| #42 Şehre göre kullanıcı başına ortalama harcama | Önce her kullanıcının harcamasını topla, sonra şehir ortalamasını al | `AVG(o.total_amount)`: kullanıcı başına değil, sipariş başına ortalama. Soru iki adımı açıkça tarif ettiği hâlde |
+| #43 En az 8 kategoriden alışveriş yapan kullanıcı sayısı | Kullanıcıya göre grupla, sonra kullanıcıları say | `GROUP BY orders.id`: siparişe göre gruplama. Bu veride bir siparişte en çok 4 kalem olduğundan sonuç boş |
+
+**2. Ters yön (#47, #50).** Sorgunun yapısı doğru, mantığın yönü ters.
+
+| Soru | Beklenen | Modelin yaptığı |
+|---|---|---|
+| #47 İlk çeyrekte sipariş verip ikincide vermeyenler | İlk çeyrek `EXISTS`, ikinci çeyrek `NOT EXISTS` | İkisini yer değiştirmiş: ilk çeyrekte vermeyip ikincide verenleri sayıyor |
+| #50 Sipariş sayısının önceki aya göre değişimi | Bu ay − önceki ay | Önceki ay − bu ay: artışlar azalış, azalışlar artış görünüyor |
+
+**3. Atlanan koşul (#39).** Teslim edilen siparişlerin aylık tutarı sorulmuş. Modelin sorgusunda
+`status = 'delivered'` koşulu yok, bu yüzden iptal ve iadeler dahil bütün siparişleri topluyor. Ayrıca
+istenmeyen bir yıl kolonu eklemiş. Yani bu hata yalnızca ölçütün katılığından kaynaklanmıyor: fazla
+kolon olmasaydı da tutarlar yanlış olurdu.
+
+Türkçe ve İngilizcede hata sayısı eşit (3'er). Hatalar dilden çok, sorunun gerektirdiği mantık
+adımlarıyla ilgili görünüyor; ancak altı örnek bunu kesinleştirmek için az.
 
 ### Ölçmek için
 
