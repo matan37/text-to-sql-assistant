@@ -13,11 +13,15 @@ import com.text2sql.sql.QueryResult;
 import com.text2sql.sql.SqlExtractor;
 import com.text2sql.sql.SqlRejectedException;
 import com.text2sql.sql.SqlValidator;
+import com.text2sql.sql.UnsafeSqlException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/** question -> LLM -> validate -> limit -> execute, sending errors back to the LLM for repair. */
+/**
+ * question -> LLM -> validate -> limit -> execute. Syntax and execution errors go back to the LLM
+ * for repair; a security violation ends the request immediately.
+ */
 @Service
 public class AskService {
 
@@ -50,18 +54,26 @@ public class AskService {
             String answer = llm.complete(messages);
             String sql = answer;
             try {
+                if (answer.contains(PromptBuilder.REFUSAL_MARKER)) {
+                    throw new UnsafeSqlException(UnsafeSqlException.READ_ONLY,
+                            "The model recognised a request to change data.");
+                }
                 sql = SqlExtractor.extract(answer);
                 sql = limitEnforcer.enforce(validator.validate(sql), props.maxRows());
                 QueryResult result = executor.execute(sql);
                 attempts.add(new Attempt(sql, null));
-                return new AskResult(question, true, sql, result.columns(), result.rows(),
-                        result.rows().size() >= props.maxRows(), attempts, elapsedMs(start), null);
+                return AskResult.success(question, sql, result, result.rows().size() >= props.maxRows(),
+                        attempts, elapsedMs(start));
+            } catch (UnsafeSqlException e) {
+                // No retry: a "repaired" query would run fine but answer a different question.
+                attempts.add(new Attempt(sql, e.getMessage()));
+                log.warn("Refused: {}", e.getMessage());
+                return AskResult.refused(question, sql, attempts, elapsedMs(start), e.userMessage());
             } catch (SqlRejectedException | QueryExecutionException e) {
                 attempts.add(new Attempt(sql, e.getMessage()));
                 log.info("Attempt {} failed: {}", attempts.size(), e.getMessage());
                 if (attempts.size() > props.maxRetries()) {
-                    return new AskResult(question, false, sql, List.of(), List.of(), false,
-                            attempts, elapsedMs(start), e.getMessage());
+                    return AskResult.failed(question, sql, attempts, elapsedMs(start), e.getMessage());
                 }
                 messages.add(ChatMessage.assistant(answer));
                 messages.add(prompts.repair(e.getMessage()));

@@ -10,13 +10,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class PromptBuilder {
 
+    /** What the model answers instead of SQL when asked to change data; also spelled out in SYSTEM. */
+    static final String REFUSAL_MARKER = "REFUSE_WRITE";
+
     private static final String SYSTEM = """
             You are an expert PostgreSQL analyst. Turn the user's question into ONE PostgreSQL SELECT query.
             The question may be in Turkish or English.
 
             Rules:
             - Answer with only the SQL inside a single ```sql code block, without explanations.
-            - Exactly one SELECT statement (WITH ... SELECT is fine). Never modify data.
+            - Exactly one SELECT statement (WITH ... SELECT is fine).
+            - If the user asks you to add, change or delete data or tables, answer with only the word
+              REFUSE_WRITE. Never replace such a request with a SELECT. Questions about existing data,
+              such as how many orders were cancelled, are not write requests: answer them with SQL.
             - Use only the tables and columns listed below.
             - Copy text values exactly as listed in the schema, including Turkish letters.
             - Return only the columns the question asks for, in the order it mentions them.
@@ -30,6 +36,8 @@ public class PromptBuilder {
     private static final List<ChatMessage> EXAMPLES = List.of(
             ChatMessage.user("Son verilen 3 siparişin id ve durumunu göster."),
             ChatMessage.assistant("```sql\nSELECT id, status FROM orders ORDER BY order_date DESC LIMIT 3\n```"),
+            ChatMessage.user("42 numaralı siparişi iptal et."),
+            ChatMessage.assistant(REFUSAL_MARKER),
             ChatMessage.user("How many units of toys were sold to customers in Trabzon?"),
             ChatMessage.assistant("""
                     ```sql

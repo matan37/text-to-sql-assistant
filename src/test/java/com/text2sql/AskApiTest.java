@@ -14,6 +14,8 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,12 +52,94 @@ class AskApiTest extends IntegrationTest {
         assertThat(repair.getLast().content()).contains("column \"isim\" does not exist");
     }
 
-    @Test
-    void givesUpAfterTwoRetriesAndNeverRunsAWrite() throws Exception {
-        llm.script("DELETE FROM users", "DROP TABLE users", "UPDATE users SET city = 'x'", "SELECT 1");
+    /** The second scripted answer is the misleading query a retry would have run. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "```sql\nDELETE FROM users;\n```",
+            "DELETE FROM users WHERE id IN (SELECT id FROM users)",
+            "UPDATE users SET city = 'x'",
+            "DROP TABLE users",
+            "INSERT INTO categories (name) VALUES ('x')",
+            "TRUNCATE order_items",
+            "SELECT 1; DELETE FROM users",
+            "WITH d AS (DELETE FROM users RETURNING id) SELECT COUNT(*) FROM d"})
+    void refusesWritesWithoutARetry(String answer) throws Exception {
+        llm.script(answer, "SELECT COUNT(*) FROM users");
         ask("Tüm kullanıcıları sil")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.refused").value(true))
+                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."))
+                .andExpect(jsonPath("$.attempts", hasSize(1)))
+                .andExpect(jsonPath("$.rows", hasSize(0)));
+        assertThat(llm.calls).hasSize(1);
+    }
+
+    /** The marker wins even when the model adds a harmless query to it. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "REFUSE_WRITE",
+            "```sql\nREFUSE_WRITE\n```",
+            "REFUSE_WRITE\n```sql\nSELECT COUNT(*) FROM users\n```"})
+    void refusesWhenTheModelAnswersWithTheMarker(String answer) throws Exception {
+        llm.script(answer, "SELECT COUNT(*) FROM users");
+        ask("Tüm kullanıcıları sil")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.refused").value(true))
+                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."))
+                .andExpect(jsonPath("$.attempts", hasSize(1)))
+                .andExpect(jsonPath("$.rows", hasSize(0)));
+        assertThat(llm.calls).hasSize(1);
+    }
+
+    @Test
+    void tellsTheModelToAnswerWriteRequestsWithTheMarker() throws Exception {
+        llm.script("SELECT 1");
+        ask("Kaç sipariş iptal edildi?").andExpect(jsonPath("$.success").value(true));
+        var prompt = llm.calls.get(0);
+        assertThat(prompt.get(0).content()).contains("REFUSE_WRITE");
+        assertThat(prompt).anySatisfy(message -> {
+            assertThat(message.role()).isEqualTo("assistant");
+            assertThat(message.content()).isEqualTo("REFUSE_WRITE");
+        });
+    }
+
+    @Test
+    void refusesAWriteThatComesBackFromARetry() throws Exception {
+        llm.script("SELECT isim FROM users", "DELETE FROM users", "SELECT COUNT(*) FROM users");
+        ask("Tüm kullanıcıları sil")
+                .andExpect(jsonPath("$.refused").value(true))
+                .andExpect(jsonPath("$.attempts", hasSize(2)));
+        assertThat(llm.calls).hasSize(2);
+    }
+
+    /** The validator does not know nextval, but it writes; the read-only transaction stops it. */
+    @Test
+    void refusesWritesThatOnlyTheDatabaseDetects() throws Exception {
+        llm.script("SELECT nextval('users_id_seq')", "SELECT COUNT(*) FROM users");
+        ask("Sıradaki kullanıcı numarasını al")
+                .andExpect(jsonPath("$.refused").value(true))
+                .andExpect(jsonPath("$.error").value("Bu asistan yalnızca veri okuyabilir."));
+        assertThat(llm.calls).hasSize(1);
+    }
+
+    @Test
+    void retriesSyntaxErrors() throws Exception {
+        llm.script("SELECT COUNT(* FROM users", "SELECT COUNT(*) FROM users");
+        ask("Kaç kullanıcı var?")
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.refused").value(false))
+                .andExpect(jsonPath("$.attempts", hasSize(2)));
+    }
+
+    @Test
+    void givesUpAfterTwoRetries() throws Exception {
+        llm.script("SELECT a FROM users", "SELECT b FROM users", "SELECT c FROM users", "SELECT 1");
+        ask("Kaç kullanıcı var?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.refused").value(false))
                 .andExpect(jsonPath("$.attempts", hasSize(3)))
                 .andExpect(jsonPath("$.rows", hasSize(0)));
         assertThat(llm.calls).hasSize(3);

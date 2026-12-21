@@ -26,6 +26,12 @@ class SqlExtractorTest {
     }
 
     @Test
+    void keepsTheWriteStatementAroundASubQuery() {
+        assertThat(SqlExtractor.extract("Tabii: DELETE FROM users WHERE id IN (SELECT id FROM users)"))
+                .startsWith("DELETE FROM users");
+    }
+
+    @Test
     void rejectsEmptyAnswers() {
         assertThatThrownBy(() -> SqlExtractor.extract("  ")).isInstanceOf(SqlRejectedException.class);
         assertThatThrownBy(() -> SqlExtractor.extract("```sql\n```")).isInstanceOf(SqlRejectedException.class);

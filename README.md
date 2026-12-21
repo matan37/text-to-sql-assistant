@@ -25,9 +25,10 @@ yaklaşık 4,7 GB), bu yüzden bağlantı hızına göre beklemek gerekir. Sonra
 flowchart TD
     Q[Soru] --> P[Prompt: şema + örnekler + soru]
     P --> L[LLM]
-    L --> V{Tek bir SELECT mi?}
-    V -- evet --> E[LIMIT ekle, salt okunur çalıştır]
-    V -- hayır --> R{Deneme hakkı var mı?}
+    L --> V{SQL denetimi}
+    V -- geçerli SELECT --> E[LIMIT ekle, salt okunur çalıştır]
+    V -- güvenlik ihlali --> X[Ret: yalnızca veri okunabilir]
+    V -- sözdizimi hatası --> R{Deneme hakkı var mı?}
     E -- hata --> R
     E -- sonuç --> T[Tablo]
     R -- evet, hatayı geri gönder --> L
@@ -36,8 +37,13 @@ flowchart TD
 
 - **Şema** elle yazılmaz: tablolar, yorumlar, yabancı anahtarlar ve az sayıda farklı değeri olan
   metin kolonlarının değerleri (şehirler, sipariş durumları gibi) veritabanından okunur.
-- **Yeniden deneme:** Sorgu reddedilirse ya da PostgreSQL hata verirse, hata mesajı modele geri
-  gönderilir. En fazla 2 kez yeniden denenir. Hatalı denemeler arayüzde görülebilir.
+- **Yeniden deneme:** Sorguda sözdizimi hatası varsa ya da PostgreSQL hata verirse, hata mesajı
+  modele geri gönderilir. En fazla 2 kez yeniden denenir. Hatalı denemeler arayüzde görülebilir.
+- **Ret:** Veri değiştirme isteklerinde yeniden deneme yapılmaz ve "Bu asistan yalnızca veri
+  okuyabilir." mesajı gösterilir. Yeniden denense model çalışan ama soruyla ilgisiz bir sorgu
+  üretebilir, bu da kullanıcıyı yanıltırdı. Ret iki yoldan gelir: SQL denetimi `DELETE`, `UPDATE`,
+  `DROP`, `INSERT` gibi sorguları yakalar; modele de bu isteklere SQL yerine `REFUSE_WRITE` yazması
+  söylenir. İkincisi modelin talimata uymasına bağlıdır, veriyi koruyan asıl engel ilkidir.
 - **Örnek veri:** Tamamen uydurma bir e-ticaret veritabanı: 500 kullanıcı, 10 kategori, 200 ürün,
   5.000 sipariş ve bunların kalemleri.
 

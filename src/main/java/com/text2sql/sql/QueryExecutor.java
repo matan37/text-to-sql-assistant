@@ -25,7 +25,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class QueryExecutor {
 
+    // PostgreSQL SQLSTATE codes
     private static final String QUERY_CANCELED = "57014";
+    private static final String READ_ONLY_TRANSACTION = "25006";
+    private static final String INSUFFICIENT_PRIVILEGE = "42501";
 
     private final DataSource dataSource;
     private final QueryProperties props;
@@ -52,6 +55,10 @@ public class QueryExecutor {
             if (QUERY_CANCELED.equals(e.getSQLState())) {
                 throw new QueryExecutionException(
                         "Query timed out after " + props.timeoutSeconds() + " seconds; write a cheaper query.", e);
+            }
+            if (READ_ONLY_TRANSACTION.equals(e.getSQLState()) || INSUFFICIENT_PRIVILEGE.equals(e.getSQLState())) {
+                // The database caught what the validator missed, e.g. a function that writes.
+                throw new UnsafeSqlException(UnsafeSqlException.READ_ONLY, e.getMessage());
             }
             throw new QueryExecutionException(e.getMessage(), e);
         }

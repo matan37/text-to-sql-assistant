@@ -37,6 +37,10 @@ function renderTable(columns, rows) {
 }
 
 function renderResult(data) {
+  if (data.refused) {
+    setStatus(data.error, 'refused');
+    return;
+  }
   $('sql').textContent = data.sql;
 
   const failed = data.attempts.filter((attempt) => attempt.error);
@@ -56,13 +60,13 @@ function renderResult(data) {
     const more = data.truncated ? ' (satır sınırına ulaşıldı)' : '';
     setStatus(`${data.rows.length} satır${more}, ${data.attempts.length}. denemede, ${seconds} sn`);
   } else {
-    setStatus(`Çalışan bir sorgu üretilemedi (${data.attempts.length} deneme): ${data.error}`, true);
+    setStatus(`Çalışan bir sorgu üretilemedi (${data.attempts.length} deneme): ${data.error}`, 'error');
   }
 }
 
-function setStatus(text, isError = false) {
+function setStatus(text, className = '') {
   $('status').textContent = text;
-  $('status').className = isError ? 'error' : '';
+  $('status').className = className;
 }
 
 async function ask(question) {
@@ -77,9 +81,9 @@ async function ask(question) {
     });
     const data = await response.json();
     if (response.ok) renderResult(data);
-    else setStatus(data.error || 'Beklenmeyen bir hata oluştu.', true);
+    else setStatus(data.error || 'Beklenmeyen bir hata oluştu.', 'error');
   } catch {
-    setStatus('Sunucuya ulaşılamadı.', true);
+    setStatus('Sunucuya ulaşılamadı.', 'error');
   } finally {
     $('submit').disabled = false;
   }

@@ -48,8 +48,30 @@ class SqlGuardTest {
         assertThatThrownBy(() -> validator.validate(sql)).isInstanceOf(SqlRejectedException.class);
     }
 
+    /** Malformed SQL may be repaired by the LLM, so it must not count as a security violation. */
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT FROM WHERE", "this is not sql", "SELECT 1; SELECT 2"})
+    void malformedSqlIsNotASecurityViolation(String sql) {
+        assertThatThrownBy(() -> validator.validate(sql))
+                .isInstanceOf(SqlRejectedException.class)
+                .isNotInstanceOf(UnsafeSqlException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "SELECT 1; DROP TABLE users              | Bu asistan yalnızca veri okuyabilir.",
+            "SELECT * FROM users FOR UPDATE          | Bu asistan yalnızca veri okuyabilir.",
+            "SET statement_timeout = 0               | Bu asistan yalnızca veri okuyabilir.",
+            "SELECT * FROM information_schema.tables | Bu asistan sistem tablolarına ve işlevlerine erişemez."})
+    void securityViolationsCarryAMessageForTheUser(String sql, String message) {
+        assertThatThrownBy(() -> validator.validate(sql))
+                .isInstanceOfSatisfying(UnsafeSqlException.class,
+                        e -> assertThat(e.userMessage()).isEqualTo(message));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT full_name AS owner FROM users",
             "SELECT * FROM users",
             "SELECT 'please; drop table users' AS harmless_text",
             "SELECT COUNT(*) FILTER (WHERE status = 'cancelled') FROM orders",
