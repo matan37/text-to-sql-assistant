@@ -6,6 +6,12 @@ Türkçe ya da İngilizce sorulan bir soruyu PostgreSQL sorgusuna çevirir, sorg
 
 **Java 21 · Spring Boot · PostgreSQL 16 · Ollama · Docker Compose**
 
+![Türkçe soru, üretilen SQL ve sonuç tablosu](docs/soru-cevap.png)
+
+Veri değiştirme istekleri reddedilir:
+
+![Tüm kullanıcıları sil isteğine verilen ret mesajı](docs/ret-mesaji.png)
+
 ## Hızlı başlangıç
 
 Gereken tek şey Docker (Compose ile birlikte):
