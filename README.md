@@ -170,3 +170,7 @@ mvn spring-boot:run
 | `ask` | Prompt and retry loop |
 | `api` | `POST /api/ask`, `GET /api/schema` |
 | `eval` | Evaluation and report |
+
+## License
+
+[MIT](LICENSE)
