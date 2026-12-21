@@ -7,7 +7,6 @@ import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** Renders evaluation outcomes as Markdown. */
 public final class EvalReport {
 
     private EvalReport() {

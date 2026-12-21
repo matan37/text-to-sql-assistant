@@ -1,6 +1,6 @@
 package com.text2sql.llm;
 
-/** One chat turn; serialises to the {"role", "content"} shape both supported APIs expect. */
+/** Serialised as is: both supported APIs expect {"role", "content"}. */
 public record ChatMessage(String role, String content) {
 
     public static ChatMessage system(String content) {

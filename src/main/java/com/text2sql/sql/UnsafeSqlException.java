@@ -1,9 +1,6 @@
 package com.text2sql.sql;
 
-/**
- * The SQL tried to do something this application never allows, such as writing data. Unlike other
- * rejections it is final: asking the LLM to "fix" it would only produce an unrelated query.
- */
+/** Never retried: a "repaired" query would run but have nothing to do with the request. */
 public class UnsafeSqlException extends SqlRejectedException {
 
     public static final String READ_ONLY = "This assistant can only read data.";
@@ -11,10 +8,7 @@ public class UnsafeSqlException extends SqlRejectedException {
 
     private final String userMessage;
 
-    /**
-     * @param userMessage shown to the user as the answer
-     * @param detail      technical reason, listed with the attempt
-     */
+    /** @param detail technical reason, listed with the attempt */
     public UnsafeSqlException(String userMessage, String detail) {
         super(detail);
         this.userMessage = userMessage;

@@ -3,15 +3,12 @@ package com.text2sql.sql;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Pulls the SQL statement out of an LLM answer that may contain markdown fences or prose. */
+/** LLM answers may wrap the SQL in markdown fences or prose. */
 public final class SqlExtractor {
 
     private static final Pattern FENCED = Pattern.compile("```[ \\t]*(?:sql|postgresql|postgres)?[ \\t]*\\r?\\n?(.*?)```",
             Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
-    /**
-     * Includes write statements: otherwise "DELETE FROM t WHERE id IN (SELECT ...)" would be cut
-     * down to its harmless-looking sub-query instead of being refused by the validator.
-     */
+    /** Includes writes, so "DELETE ... IN (SELECT ...)" is refused, not cut down to its sub-query. */
     private static final Pattern STATEMENT_START = Pattern.compile(
             "\\b(?:select|with|insert\\s+into|update\\s+\\S+\\s+set|delete\\s+from|merge\\s+into|truncate"
                     + "|(?:drop|alter|create)\\s+(?:table|view|index|schema|database|role|user|function|sequence)"

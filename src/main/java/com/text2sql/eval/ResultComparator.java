@@ -9,13 +9,8 @@ import java.util.List;
 import com.text2sql.sql.QueryResult;
 
 /**
- * Decides whether two results hold the same data.
- * <ul>
- *   <li>Column names and column order are ignored.</li>
- *   <li>Row order is ignored unless {@code ordered} is set. Duplicate rows still count.</li>
- *   <li>Numbers are compared after rounding to 2 decimals, so 12.5 equals 12.500000.</li>
- *   <li>Missing or extra columns or rows make the results different.</li>
- * </ul>
+ * Ignores column names and column order, and row order unless {@code ordered}. Numbers are rounded to
+ * 2 decimals, so 12.5 equals 12.500000.
  */
 public final class ResultComparator {
 
@@ -40,7 +35,6 @@ public final class ResultComparator {
         List<List<String>> want = normalize(expected.rows());
         List<List<String>> got = normalize(actual.rows());
 
-        // For each expected column, the actual columns that hold the same values.
         List<List<Integer>> candidates = new ArrayList<>();
         for (int i = 0; i < width; i++) {
             List<String> column = column(want, i, ordered);
@@ -55,7 +49,7 @@ public final class ResultComparator {
         return tryMappings(want, got, candidates, new ArrayList<>(), ordered);
     }
 
-    /** Tries every assignment of actual columns to expected ones until whole rows match. */
+    /** Several columns can hold the same values, so every assignment is tried until whole rows match. */
     private static boolean tryMappings(List<List<String>> want, List<List<String>> got,
             List<List<Integer>> candidates, List<Integer> mapping, boolean ordered) {
         if (mapping.size() == candidates.size()) {

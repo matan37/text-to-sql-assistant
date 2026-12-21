@@ -7,17 +7,13 @@ import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.Select;
 import org.springframework.stereotype.Component;
 
-/**
- * Makes sure the outermost query returns at most {@code maxRows} rows: adds a LIMIT when there is
- * none and lowers a larger (or non-literal) one. Works on the parsed tree, not on text.
- */
+/** Works on the parsed tree, not on text, so only the outermost LIMIT is affected. */
 @Component
 public class LimitEnforcer {
 
     public String enforce(Select select, int maxRows) {
         Fetch fetch = select.getFetch();
         if (fetch != null) {
-            // FETCH FIRST n ROWS ONLY: replace with an equivalent, bounded LIMIT.
             long requested = literalValue(fetch.getExpression());
             select.setFetch(null);
             select.setLimit(new Limit().withRowCount(new LongValue(bounded(requested, maxRows))));

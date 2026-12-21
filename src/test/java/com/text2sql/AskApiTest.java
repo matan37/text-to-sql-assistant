@@ -180,7 +180,7 @@ class AskApiTest extends IntegrationTest {
                 .andExpect(content().string(containsString("app.js")));
     }
 
-    /** English interface with one Turkish example, which shows that both languages work. */
+    /** The one Turkish example shows that both languages work. */
     @Test
     void interfaceIsEnglishExceptForOneExampleQuestion() throws Exception {
         assertThat(turkishLines("/index.html")).isEmpty();

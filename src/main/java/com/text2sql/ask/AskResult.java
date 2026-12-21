@@ -4,14 +4,7 @@ import java.util.List;
 
 import com.text2sql.sql.QueryResult;
 
-/**
- * Outcome of one question. When {@code success} is false, {@code sql} is the last attempted query,
- * {@code error} says what went wrong and there are no rows.
- *
- * @param refused   true when the query was a security violation; {@code error} is then the message
- *                  for the user, and the technical reason is in the last attempt
- * @param truncated true when the row cap was reached, so there may be more data
- */
+/** On failure {@code sql} is the last attempt. When {@code refused}, {@code error} is the message for the user. */
 public record AskResult(
         String question,
         boolean success,

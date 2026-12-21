@@ -3,7 +3,6 @@ package com.text2sql.sql;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** Text helpers that look at SQL structure while ignoring what is inside literals and comments. */
 public final class SqlText {
 
     private static final Pattern DOLLAR_QUOTED = Pattern.compile("\\$([A-Za-z_]\\w*)?\\$.*?\\$\\1\\$", Pattern.DOTALL);
@@ -15,10 +14,7 @@ public final class SqlText {
     private SqlText() {
     }
 
-    /**
-     * Lower-cases the SQL and replaces comments and string literals with blanks. Double quotes are
-     * removed but their content kept, so a quoted name such as "pg_sleep" is still visible to checks.
-     */
+    /** Blanks comments and literals but keeps quoted names, so "pg_sleep" stays visible to checks. */
     public static String skeleton(String sql) {
         String s = BLOCK_COMMENT.matcher(sql).replaceAll(" ");
         s = LINE_COMMENT.matcher(s).replaceAll(" ");
@@ -28,10 +24,7 @@ public final class SqlText {
         return s.replace('"', ' ').toLowerCase(Locale.ROOT);
     }
 
-    /**
-     * True when the statement has an ORDER BY outside any parentheses, i.e. one that orders the
-     * final result (not one inside a sub-query, CTE or window clause).
-     */
+    /** Only an ORDER BY that sorts the final result, not one in a sub-query, CTE or window clause. */
     public static boolean hasTopLevelOrderBy(String sql) {
         String s = skeleton(sql);
         int depth = 0;

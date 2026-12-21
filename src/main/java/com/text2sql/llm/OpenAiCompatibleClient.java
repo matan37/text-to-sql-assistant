@@ -12,10 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/**
- * Any server that implements the OpenAI chat-completions API: OpenAI itself, LM Studio, vLLM,
- * llama.cpp server, Groq, OpenRouter, or Ollama's own /v1 endpoint.
- */
+/** Works with any server that implements the OpenAI chat-completions API. */
 @Component
 @ConditionalOnProperty(name = "llm.provider", havingValue = "openai-compatible")
 public class OpenAiCompatibleClient implements LlmClient {

@@ -11,19 +11,17 @@ import net.sf.jsqlparser.statement.select.Select;
 import org.springframework.stereotype.Component;
 
 /**
- * First line of defence: accepts exactly one read-only SELECT (optionally with a WITH clause).
- * The database role is read-only as well, so this check exists to stop abuse before it reaches
- * PostgreSQL and to tell two cases apart: {@link UnsafeSqlException} for security violations, which
- * are final, and plain {@link SqlRejectedException} for malformed SQL, which the LLM may repair.
+ * Throws {@link UnsafeSqlException} for security violations, which are final, and plain
+ * {@link SqlRejectedException} for malformed SQL, which the LLM may repair.
  */
 @Component
 public class SqlValidator {
 
-    /** Never allowed outside literals, not even nested in a CTE or after a ';'. */
+    /** Checked anywhere, because writes can hide in a CTE or after a ';'. */
     private static final Pattern WRITES = Pattern.compile(
             "\\b(insert|update|delete|merge|truncate|drop|alter|create|grant|revoke|copy|into)\\b");
 
-    /** Other commands; harmless as a column alias, so only checked where a statement starts. */
+    /** Harmless as a column alias, so only checked where a statement starts. */
     private static final Pattern COMMANDS = Pattern.compile(
             "(?:^|;)\\s*(comment|call|do|vacuum|analyze|cluster|reindex|lock|listen|notify|unlisten|set|reset"
                     + "|execute|prepare|deallocate|refresh|discard|load|security|reassign|import)\\b");
@@ -31,7 +29,7 @@ public class SqlValidator {
     /** Row locking needs write access and can block other sessions. */
     private static final Pattern LOCKING = Pattern.compile("\\bfor\\s+(?:no\\s+key\\s+update|update|key\\s+share|share)\\b");
 
-    /** System catalogs and functions that leak metadata, touch the server or change settings. */
+    /** These leak metadata, touch the server or change settings. */
     private static final Pattern SYSTEM_OBJECTS = Pattern.compile(
             "\\b(pg_\\w+|information_schema|set_config|current_setting|lo_\\w+|dblink\\w*|query_to_xml\\w*"
                     + "|table_to_xml\\w*|database_to_xml\\w*|txid_\\w+|version)\\b");

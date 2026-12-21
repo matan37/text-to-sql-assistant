@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/** Calls a local Ollama server through its /api/chat endpoint. */
 @Component
 @ConditionalOnProperty(name = "llm.provider", havingValue = "ollama", matchIfMissing = true)
 public class OllamaClient implements LlmClient {

@@ -34,7 +34,6 @@ services:
     #           count: all
     #           capabilities: [gpu]
 
-  # Downloads the configured model once, then exits.
   model-pull:
     image: ollama/ollama:latest
     environment:

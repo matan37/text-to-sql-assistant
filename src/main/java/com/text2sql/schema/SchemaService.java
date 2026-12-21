@@ -8,14 +8,10 @@ import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/**
- * Describes the database for the prompt: tables, columns, comments, foreign keys and the values of
- * low-cardinality text columns (cities, statuses, ...). Read once from the catalog, then cached.
- */
+/** Read once from the database catalog, then cached. */
 @Service
 public class SchemaService {
 
-    /** Text columns with at most this many distinct values are listed in full. */
     private static final int MAX_LISTED_VALUES = 20;
 
     private final JdbcTemplate jdbc;

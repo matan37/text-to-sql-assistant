@@ -19,7 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** Whole application on a real PostgreSQL (embedded, no Docker needed) with a scripted LLM. */
+/** Embedded PostgreSQL, so no Docker is needed. */
 @SpringBootTest(properties = {"llm.provider=scripted", "query.timeout-seconds=2"})
 @AutoConfigureMockMvc
 @Import(IntegrationTest.ScriptedLlmConfig.class)
@@ -48,7 +48,6 @@ public abstract class IntegrationTest {
         registry.add("spring.flyway.password", () -> "postgres");
     }
 
-    /** Returns queued answers and records the conversations it was sent. */
     public static class ScriptedLlm implements LlmClient {
 
         public final Deque<String> answers = new ArrayDeque<>();

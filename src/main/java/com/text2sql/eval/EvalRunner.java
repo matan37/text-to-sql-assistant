@@ -25,7 +25,6 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-/** Batch job of the "eval" profile: runs every question through the full pipeline and scores it. */
 @Component
 @Profile("eval")
 public class EvalRunner implements ApplicationRunner {

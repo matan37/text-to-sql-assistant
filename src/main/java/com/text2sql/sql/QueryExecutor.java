@@ -18,14 +18,11 @@ import javax.sql.DataSource;
 import com.text2sql.config.QueryProperties;
 import org.springframework.stereotype.Component;
 
-/**
- * Runs SQL with the read-only DataSource inside a read-only transaction that is always rolled back,
- * with a JDBC timeout and a row cap on top of the database role's own limits.
- */
+/** Read-only transaction, rollback and timeout come on top of the database role's own limits. */
 @Component
 public class QueryExecutor {
 
-    // PostgreSQL SQLSTATE codes
+    // SQLSTATE codes
     private static final String QUERY_CANCELED = "57014";
     private static final String READ_ONLY_TRANSACTION = "25006";
     private static final String INSUFFICIENT_PRIVILEGE = "42501";

@@ -18,10 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-/**
- * question -> LLM -> validate -> limit -> execute. Syntax and execution errors go back to the LLM
- * for repair; a security violation ends the request immediately.
- */
+/** Syntax and execution errors go back to the LLM for repair; a security violation ends the request. */
 @Service
 public class AskService {
 
@@ -44,7 +41,6 @@ public class AskService {
         this.props = props;
     }
 
-    /** @throws com.text2sql.llm.LlmException when the LLM itself is unavailable */
     public AskResult ask(String question) {
         long start = System.nanoTime();
         List<ChatMessage> messages = prompts.start(question);

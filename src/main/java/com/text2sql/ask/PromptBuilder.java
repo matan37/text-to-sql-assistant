@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PromptBuilder {
 
-    /** What the model answers instead of SQL when asked to change data; also spelled out in SYSTEM. */
+    /** Answered instead of SQL when asked to change data; SYSTEM must use the same word. */
     static final String REFUSAL_MARKER = "REFUSE_WRITE";
 
     private static final String SYSTEM = """
@@ -32,7 +32,7 @@ public class PromptBuilder {
             Schema:
             %s""";
 
-    // Deliberately different from the questions in eval/questions.json.
+    // Must differ from the questions in eval/questions.json, or the accuracy would be inflated.
     private static final List<ChatMessage> EXAMPLES = List.of(
             ChatMessage.user("Son verilen 3 siparişin id ve durumunu göster."),
             ChatMessage.assistant("```sql\nSELECT id, status FROM orders ORDER BY order_date DESC LIMIT 3\n```"),
@@ -56,7 +56,6 @@ public class PromptBuilder {
         this.schema = schema;
     }
 
-    /** A mutable conversation, so failed attempts can be appended to it. */
     public List<ChatMessage> start(String question) {
         List<ChatMessage> messages = new ArrayList<>();
         messages.add(ChatMessage.system(SYSTEM.formatted(schema.describe())));

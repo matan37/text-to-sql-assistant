@@ -19,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
-/** Checks both providers against a local HTTP server that records the request. */
 class LlmClientsTest {
 
     private static final List<ChatMessage> MESSAGES = List.of(ChatMessage.user("Kaç şehir var?"));
